@@ -1,0 +1,42 @@
+---
+# tasks file for roles/create_iis_sites
+
+- name: Déployer les sites IIS et leurs pools
+  block:
+
+    - name: Vérifier l’existence des dossiers physiques
+      win_stat:
+        path: "{{ target_path }}\\web\\{{ item.folder }}"
+      loop: "{{ websites }}"
+      register: dossier_check
+      tags: iis_site
+
+    - name: Créer les Application Pools uniquement si absents
+      win_shell: |
+        Import-Module WebAdministration
+        if (-not (Test-Path "IIS:\\AppPools\\{{ item.pool }}")) {
+          New-WebAppPool -Name "{{ item.pool }}"
+          Write-Host "CREATED"
+        } else {
+          Write-Host "EXISTS"
+        }
+      args:
+        executable: powershell
+      register: pool_status
+      changed_when: "'CREATED' in pool_status.stdout"
+      loop: "{{ websites }}"
+      tags: iis_site
+
+    - name: Créer les sites IIS uniquement si les dossiers existent
+      win_iis_website:
+        name: "{{ item.name }}"
+        state: started
+        physical_path: "{{ target_path }}\\web\\{{ item.folder }}"
+        application_pool: "{{ item.pool }}"
+        port: "{{ item.port }}"
+      loop: "{{ websites }}"
+      loop_control:
+        index_var: idx
+      when: dossier_check.results[idx].stat.exists
+      tags: iis_site
+

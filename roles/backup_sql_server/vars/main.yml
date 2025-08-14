@@ -1,0 +1,10 @@
+#SPDX-License-Identifier: MIT-0
+---
+# vars file for roles/backup_sql_server
+backup_sql_root: "C:\\Backup\\SQL"
+sql_databases:
+  - DBSterosLab
+  - DBSterosLabConnector
+  - DBSterosLabData
+
+

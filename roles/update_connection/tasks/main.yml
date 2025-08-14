@@ -1,0 +1,16 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for roles/update_connection
+- name: 🧠 Initialiser la variable apps à partir de apps_connection
+  set_fact:
+    apps: "{{ apps_connection }}"
+
+- name: Appliquer les tâches pour les connexions uniquement
+  include_tasks: update_app.yml
+  loop: "{{ apps | selectattr('config_type', 'equalto', 'web') | list }}"
+  loop_control:
+    loop_var: app
+  tags:
+    - update_connection
+
+

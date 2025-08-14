@@ -1,0 +1,18 @@
+#SPDX-License-Identifier: MIT-0
+---
+- name: 🧠 Initialiser la variable apps à partir de apps_connection
+  set_fact:
+    apps: "{{ apps_connection }}"
+
+- name: Appliquer les tâches pour les services uniquement
+  include_tasks: update_service.yml
+  loop: "{{ apps | selectattr('config_type', 'equalto', 'service') | list }}"
+  loop_control:
+    loop_var: app
+  tags:
+    - update_connection_service
+    - install_services
+
+
+
+

@@ -1,0 +1,97 @@
+#SPDX-License-Identifier: MIT-0
+---
+- name: Vérifier si le dossier SterosLabPackages existe sur le serveur Windows
+  win_stat:
+    path: "C:\\DeploymentAssets\\SterosLabPackages"
+  register: steroslab_check
+  tags: [transfer]
+
+- name: Créer le dossier de destination si absent
+  win_file:
+    path: "C:\\DeploymentAssets"
+    state: directory
+  when: not steroslab_check.stat.exists
+  tags: [transfer]
+
+- name: Vérifier que le dossier source existe sur le contrôleur
+  stat:
+    path: /srv/smbshare/SterosLabPackages/
+  register: source_check
+  delegate_to: localhost
+  tags: [transfer]
+
+- name: Échec si le dossier source est introuvable
+  fail:
+    msg: "❌ Le dossier source '/srv/smbshare/SterosLabPackages/' est introuvable ou vide."
+  when: not source_check.stat.exists
+  delegate_to: localhost
+  tags: [transfer]
+
+- name: Lister tous les fichiers dans SterosLabPackages
+  find:
+    paths: /srv/smbshare/SterosLabPackages
+    recurse: yes
+    file_type: file
+  register: steroslab_files
+  delegate_to: localhost
+  tags: [transfer]
+
+- name: Créer les dossiers nécessaires sur Windows
+  win_file:
+    path: "C:\\DeploymentAssets\\SterosLabPackages\\{{ item.path | regex_replace('^.*/SterosLabPackages/', '') | dirname | replace('/', '\\') }}"
+    state: directory
+  loop: "{{ steroslab_files.files }}"
+  tags: [transfer]
+
+- name: Copier les fichiers vers Windows
+  win_copy:
+    src: "{{ item.path }}"
+    dest: "C:\\DeploymentAssets\\SterosLabPackages\\{{ item.path | regex_replace('^.*/SterosLabPackages/', '') | replace('/', '\\') }}"
+  loop: "{{ steroslab_files.files }}"
+  tags: [transfer]
+
+- name: Vérifier que WinRAR est installé
+  win_stat:
+    path: "C:\\Installers\\WinRAR\\UnRAR.exe"
+  register: winrar_final_check
+  tags: [transfer]
+
+- name: Extraire chaque .rar du dossier 'web' dans son propre sous-dossier
+  win_shell: |
+    $archives = Get-ChildItem -Path "C:\\DeploymentAssets\\SterosLabPackages\\web" -Filter *.rar
+    foreach ($file in $archives) {
+      $name = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
+      $target = Join-Path $file.DirectoryName $name
+      New-Item -Path $target -ItemType Directory -Force | Out-Null
+      & "C:\\Installers\\WinRAR\\UnRAR.exe" x "$($file.FullName)" "$target" -y
+    }
+  args:
+    executable: powershell
+  when: winrar_final_check is defined and winrar_final_check.stat.exists
+  tags: [transfer]
+
+- name: Extraire chaque .rar du dossier 'services' dans son propre sous-dossier
+  win_shell: |
+    $archives = Get-ChildItem -Path "C:\\DeploymentAssets\\SterosLabPackages\\services" -Filter *.rar
+    foreach ($file in $archives) {
+      $name = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
+      $target = Join-Path $file.DirectoryName $name
+      New-Item -Path $target -ItemType Directory -Force | Out-Null
+      & "C:\\Installers\\WinRAR\\UnRAR.exe" x "$($file.FullName)" "$target" -y
+    }
+  args:
+    executable: powershell
+  when: winrar_final_check is defined and winrar_final_check.stat.exists
+  tags: [transfer]
+
+- name: Extraire le fichier DB.rar dans son dossier
+  win_shell: |
+    $source = "C:\\DeploymentAssets\\SterosLabPackages\\DB\\DB.rar"
+    $target = "C:\\DeploymentAssets\\SterosLabPackages\\DB\\DB"
+    New-Item -Path $target -ItemType Directory -Force | Out-Null
+    & "C:\\Installers\\WinRAR\\UnRAR.exe" x "$source" "$target" -y
+  args:
+    executable: powershell
+  when: winrar_final_check is defined and winrar_final_check.stat.exists
+  tags: [transfer]
+

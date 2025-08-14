@@ -1,0 +1,133 @@
+---
+- name: 🔍 Tester la connectivité SQL sur port TCP
+  win_shell: |
+    Test-NetConnection -ComputerName {{ ansible_hostname }} -Port 1433
+  register: sql_tcp_test
+  changed_when: false
+  tags: update_connection_service
+
+- name: 🌐 Fallback vers instance nommée si TCP échoue
+  set_fact:
+    dynamic_data_source: "{{ ansible_hostname }}\\{{ sql_instance_name }}"
+  when: "'TcpTestSucceeded : False' in sql_tcp_test.stdout"
+  tags: update_connection_service
+
+- name: ✅ Utiliser le FQDN direct si TCP réussi
+  set_fact:
+    dynamic_data_source: "{{ ansible_hostname }}"
+  when: "'TcpTestSucceeded : True' in sql_tcp_test.stdout"
+  tags: update_connection_service
+
+- name: 🧠 Construire la connectionString encodée
+  set_fact:
+    full_connection_string_encoded: >-
+      metadata=res://*/{{ app.model_prefix }}.csdl|res://*/{{ app.model_prefix }}.ssdl|res://*/{{ app.model_prefix }}.msl;
+      provider=System.Data.SqlClient;
+      provider connection string=&quot;data source={{ dynamic_data_source }};
+      initial catalog={{ app.sql_db }};
+      {% if app.auth_mode == 'sql' %}
+      user id={{ app.sql_user }};
+      password={{ app.sql_pass }};
+      {% else %}
+      integrated security=True;
+      {% endif %}
+      multipleactiveresultsets=True;
+      App=EntityFramework&quot;
+  tags: update_connection_service
+
+- name: 🧹 Supprimer ancienne ligne connectionString pour {{ app.conn_name }}
+  win_lineinfile:
+    path: "{{ app.config_path }}"
+    regexp: '^\s*<add name="{{ app.conn_name }}".*?/>'
+    state: absent
+    backup: true
+    encoding: utf-8
+  tags: update_connection_service
+
+- name: 🪄 Injecter nouvelle ligne connectionString pour {{ app.conn_name }}
+  win_lineinfile:
+    path: "{{ app.config_path }}"
+    insertafter: '<connectionStrings>'
+    line: '    <add name="{{ app.conn_name }}" connectionString="{{ full_connection_string_encoded }}" providerName="System.Data.EntityClient" />'
+    backup: true
+    encoding: utf-8
+  tags: update_connection_service
+
+- name: 🔍 Vérifier si le service {{ app.service_name }} existe
+  win_shell: |
+    $svc = Get-Service -Name "{{ app.service_name }}" -ErrorAction SilentlyContinue
+    if ($svc) { Write-Output "FOUND" } else { Write-Output "NOTFOUND" }
+  register: service_check
+  changed_when: false
+  when:
+    - app.config_type == "service"
+    - app.service_name is defined
+  tags: install_services
+
+- name: 🧮 Définir si le service est manquant
+  set_fact:
+    service_missing: "{{ service_check.stdout != 'FOUND' }}"
+  when:
+    - app.config_type == "service"
+    - app.service_name is defined
+  tags: install_services
+
+- name: 🛠️ Installer le service Windows via Start-Process
+  win_shell: |
+    Start-Process -FilePath "{{ app.exe_path }}" -ArgumentList "{{ app.install_args }}" -Wait -NoNewWindow
+  register: install_result
+  when:
+    - app.config_type == "service"
+    - app.exe_path is defined
+    - app.install_args is defined
+    - service_missing
+  tags: install_services
+
+- name: 🛠️ Créer manuellement le service {{ app.service_name }} si absent après installation
+  win_service:
+    name: "{{ app.service_name }}"
+    path: "{{ app.exe_path }}"
+    display_name: "{{ app.service_name }}"
+    start_mode: auto
+    state: started
+  when:
+    - app.config_type == "service"
+    - app.service_name is defined
+    - app.exe_path is defined
+    - service_missing
+  tags: install_services
+
+- name: 🔍 Vérifier si le service {{ app.service_name }} existe (silencieux)
+  win_shell: |
+    $svc = Get-Service -Name "{{ app.service_name }}" -ErrorAction SilentlyContinue
+    if ($svc) { exit 0 } else { exit 1 }
+  register: post_install_check
+  changed_when: false
+  failed_when: false
+  when:
+    - app.config_type == "service"
+    - app.service_name is defined
+    - install_result is changed
+  tags: install_services
+
+- name: ▶️ Démarrer le service {{ app.service_name }}
+  win_service:
+    name: "{{ app.service_name }}"
+    state: started
+  when:
+    - app.config_type == "service"
+    - app.service_name is defined
+  tags: install_services
+
+- name: ❗ Échec si le service n’est toujours pas installé
+  fail:
+    msg: "Le service {{ app.service_name }} n’a pas été installé correctement."
+  when:
+    - app.config_type == "service"
+    - post_install_check is defined
+    - post_install_check.rc is defined
+    - post_install_check.rc != 0
+  tags: install_services
+
+
+

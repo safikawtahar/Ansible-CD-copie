@@ -1,0 +1,35 @@
+---
+# defaults file for update_connection
+
+apps_connection:
+
+  - name: "HMSLisService"
+    config_path: "C:/DeploymentAssets/SterosLabPackages/services/ServiceSterosLabSW/HMSLis.Serveur.exe.config"
+    conn_name: "HMSLisEntities"
+    model_prefix: "HmsLis"
+    sql_db: "DBSterosLab"
+    config_type: service
+    auth_mode: windows
+    exe_path: "C:/DeploymentAssets/SterosLabPackages/services/ServiceSterosLabSW/HMSLis.Serveur.exe"
+    install_args: "--install"
+    service_name: "HMSServerService"
+
+  - name: "SterosLabConnectorSW_HmsLisServeur"
+    config_path: "C:/DeploymentAssets/SterosLabPackages/services/ServiceSterosLabSW/HMSLis.Serveur.exe.config"
+    conn_name: "HmsLisServeurEntities"
+    model_prefix: "HmsLisServeur"
+    sql_db: "DBSterosLabData"
+    config_type: service
+    auth_mode: windows
+
+  - name: "SterosLabConnectorWS"
+    config_path: "C:/DeploymentAssets/SterosLabPackages/services/SterosLabConnectorSW/OptiLIMSConnectorWS.exe.config"
+    conn_name: "OptiLIMSConnectorEntities"
+    model_prefix: "ModelOptiLIMSConnector"
+    sql_db: "DBSterosLabConnector"
+    config_type: service
+    auth_mode: windows
+    exe_path: "C:/DeploymentAssets/SterosLabPackages/services/SterosLabConnectorSW/OptiLIMSConnectorWS.exe"
+    install_args: "--install"
+    service_name: "OptiLIMSConnectorWS" 
+

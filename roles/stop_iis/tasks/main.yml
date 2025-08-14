@@ -1,0 +1,7 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for roles/stop_iis
+- name: Arrêter le service IIS (W3SVC)
+  win_service:
+    name: W3SVC  # Le nom du service IIS
+    state: stopped  # Arrêter le service

@@ -1,0 +1,100 @@
+# tasks file for roles/backup_sql_server
+---
+
+- name: 📦 Installer le module SqlServer en mode non interactif
+  win_shell: |
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+    $nuget = Get-PackageProvider -Name NuGet -ErrorAction SilentlyContinue
+    if (-not $nuget) {
+      Install-PackageProvider -Name NuGet -Force -Scope AllUsers
+    }
+
+    $installed = Get-Module -ListAvailable -Name SqlServer
+    if (-not $installed) {
+      Set-PSRepository -Name 'PSGallery' -InstallationPolicy Trusted
+      Install-Module -Name SqlServer -Force -Scope AllUsers -AllowClobber
+    }
+  args:
+    executable: powershell
+  register: module_install_result
+  changed_when: "'SqlServer' in module_install_result.stdout or module_install_result.stderr == ''"
+  tags: backup_sql
+
+- name: 🔍 Découvrir l'instance SQL Server locale
+  win_shell: |
+    $instances = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' |
+                   Select-Object -ExpandProperty Name)
+    $hostname = $env:COMPUTERNAME
+
+    if (-not $instances -or $instances.Count -eq 0) {
+      Write-Output "$hostname"
+    } elseif ($instances[0] -eq "MSSQLSERVER") {
+      Write-Output "$hostname"
+    } else {
+      Write-Output "$hostname\\$($instances[0])"
+    }
+  args:
+    executable: powershell
+  register: sql_instance_result
+  tags: backup_sql
+
+- name: 💡 Nettoyer l'instance SQL Server découverte
+  set_fact:
+    sql_server_instance: "{{ sql_instance_result.stdout | regex_replace('[\r\n]+', '') | trim }}"
+  tags: backup_sql
+
+- name: 📁 Créer le dossier de backup daté
+  win_file:
+    path: "C:\\Backup\\SQL\\{{ ansible_date_time.date }}"
+    state: directory
+  tags: backup_sql
+
+- name: 💾 Sauvegarder chaque base SQL Server via Invoke-Sqlcmd
+  win_shell: |
+    $db       = "{{ item.database }}"
+    $login    = "{{ item.login }}"
+    $pwd      = "{{ item.password }}"
+    $instance = "{{ sql_server_instance | default('localhost') }}"
+    $date     = "{{ ansible_date_time.date }}"
+    $stamp    = Get-Date -Format "yyyyMMdd_HHmmss"
+    $folder   = "C:\\Backup\\SQL\\$date"
+    $file     = "$folder\\${db}_$stamp.bak"
+
+    if (!(Test-Path $folder)) {
+      New-Item -Path $folder -ItemType Directory | Out-Null
+    }
+
+    try {
+      Import-Module SqlServer -ErrorAction Stop
+
+      $securePwd = ConvertTo-SecureString $pwd -AsPlainText -Force
+      $cred = New-Object System.Management.Automation.PSCredential ($login, $securePwd)
+
+      Invoke-Sqlcmd -ServerInstance $instance `
+                    -Credential $cred `
+                    -Query "BACKUP DATABASE [$db] TO DISK = N'$file' WITH INIT, COMPRESSION" `
+                    -TrustServerCertificate
+
+      Start-Sleep -Seconds 2
+
+      if (!(Test-Path $file)) {
+        throw "❌ Backup échoué : fichier non généré → $file"
+      }
+
+      Write-Output "✔ Backup réussi : $db → $file"
+    } catch {
+      Write-Error ("✖ Erreur pour $db : {0}" -f $_)
+      exit 1
+    }
+  args:
+    executable: powershell
+  loop: "{{ sql_server_databases }}"
+  loop_control:
+    label: "{{ item.database }}"
+  register: backup_results
+  tags: backup_sql
+
+
+
+

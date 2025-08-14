@@ -1,0 +1,7 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for roles/install_iis
+- name: Installer le rôle IIS
+  win_feature:
+    name: Web-Server
+    state: present

@@ -1,0 +1,7 @@
+#SPDX-License-Identifier: MIT-0
+---
+- name: Redémarrer le service IIS (W3SVC)
+  win_service:
+    name: W3SVC
+    state: restarted
+

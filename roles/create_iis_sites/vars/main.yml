@@ -1,0 +1,31 @@
+#SPDX-License-Identifier: MIT-0
+---
+# vars file for roles/create_iis_sites
+target_path: "C:\\DeploymentAssets\\SterosLabPackages"
+
+websites:
+  - name: "ServiceWebApi1"
+    folder: "ServiceWebApi1"
+    pool: "Pool_ServiceWebApi1"
+    port: 8081
+
+  - name: "SterosLabPortail"
+    folder: "SterosLabPortail"
+    pool: "Pool_SterosLabPortail"
+    port: 8082
+
+  - name: "WebApiSterosLab"
+    folder: "WebApiSterosLab"
+    pool: "Pool_WebApiSterosLab"
+    port: 8083
+
+  - name: "WebSterosLab"
+    folder: "WebSterosLab"
+    pool: "Pool_WebSterosLab"
+    port: 8084
+
+  - name: "webSterosLabConnector"
+    folder: "webSterosLabConnector"
+    pool: "Pool_webSterosLabConnector"
+    port: 8085
+

@@ -1,0 +1,55 @@
+---
+# defaults file for update_connection
+
+apps_connection:
+  - name: "webSterosLabConnector"
+    config_path: "C:/DeploymentAssets/SterosLabPackages/web/webSterosLabConnector/web.config"
+    conn_name: "OptiLIMSConnectorEntities"
+    model_prefix: "ModelOptiLIMSConnector"
+    sql_user: "LabConnectorUser"
+    sql_pass: "123456789!"
+    sql_db: "DbSterosLabConnector"
+    config_type: web
+    auth_mode: sql
+
+  - name: "ServiceWebApi1"
+    config_path: "C:/DeploymentAssets/SterosLabPackages/web/ServiceWebApi1/web.config"
+    conn_name: "HmsLisServeurEntities"
+    model_prefix: "HmsLisServeur"
+    sql_user: "LabDataUser"
+    sql_pass: "12345678!"
+    sql_db: "DBSterosLabData"
+    config_type: web
+    auth_mode: sql
+
+  - name: "SterosLabPortail"
+    config_path: "C:/DeploymentAssets/SterosLabPackages/web/SterosLabPortail/web.config"
+    conn_name: "HMSLisEntities"
+    model_prefix: "HmsLis"
+    sql_user: "LabPortailUser"
+    sql_pass: "12345678!"
+    sql_db: "DBSterosLab"
+    config_type: web
+    auth_mode: sql
+
+  - name: "WebApiSterosLab"
+    config_path: "C:/DeploymentAssets/SterosLabPackages/web/WebApiSterosLab/web.config"
+    conn_name: "HMSLisEntities"
+    model_prefix: "HmsLis"
+    sql_user: "LabApiUser"
+    sql_pass: "12345678!"
+    sql_db: "DBSterosLab"
+    config_type: web
+    auth_mode: sql
+
+  - name: "WebSterosLab"
+    config_path: "C:/DeploymentAssets/SterosLabPackages/web/WebSterosLab/web.config"
+    conn_name: "HMSLisEntities"
+    model_prefix: "HmsLis"
+    sql_user: "LabWebUser"
+    sql_pass: "12345678!"
+    sql_db: "DBSterosLab"
+    config_type: web
+    auth_mode: sql
+
+

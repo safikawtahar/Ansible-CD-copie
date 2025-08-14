@@ -1,0 +1,56 @@
+---
+# tasks file for transfer_new_version
+
+- name: 📁 Créer le dossier de base si absent
+  win_file:
+    path: "{{ remote_base_path }}"
+    state: directory
+  tags: transfer_new_v
+
+- name: 🧮 Définir le chemin de déploiement versionné
+  set_fact:
+    deploy_path: "{{ remote_base_path }}\\new_version_{{ num_version }}\\"
+  tags: transfer_new_v
+
+- name: 📦 Transférer le contenu du bundle d'applications SterosLab
+  win_copy:
+    src: "{{ item }}"
+    dest: "{{ deploy_path }}"
+    remote_src: no
+    recurse: yes
+  loop: "{{ lookup('fileglob', local_bundle_path + '/*', wantlist=True) }}"
+  tags: transfer_new_v
+
+- name: 🧹 Supprimer l'ancienne version hébergée
+  win_file:
+    path: "C:\\DeploymentAssets\\SterosLabPackages\\web"
+    state: absent
+  tags: transfer_new_v
+
+- name: 📁 Recréer le dossier cible vide
+  win_file:
+    path: "C:\\DeploymentAssets\\SterosLabPackages\\web"
+    state: directory
+  tags: transfer_new_v
+
+- name: 🚀 Déployer la nouvelle version en copiant les fichiers
+  win_copy:
+    src: "{{ deploy_path }}"
+    dest: "C:\\DeploymentAssets\\SterosLabPackages\\web"
+    remote_src: yes
+    recurse: yes
+  tags: transfer_new_v
+
+- name: 📦 Extraire chaque .rar du dossier 'web' dans son propre sous-dossier
+  win_shell: |
+    $archives = Get-ChildItem -Path "C:\\DeploymentAssets\\SterosLabPackages\\web" -Filter *.rar
+    foreach ($file in $archives) {
+      $name = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
+      $target = Join-Path $file.DirectoryName $name
+      New-Item -Path $target -ItemType Directory -Force | Out-Null
+      & "C:\\Program Files\\WinRAR\\UnRAR.exe" x "$($file.FullName)" "$target" -y
+    }
+  args:
+    executable: powershell
+  tags: deploy_new_v
+

@@ -1,0 +1,66 @@
+---
+- name: 🧠 Définir les valeurs manuelles pour SQL Server Express
+  set_fact:
+    sql_instance_name: "MSSQL$SQLEXPRESS"
+    sql_instance_version: "MSSQL16.SQLEXPRESS"
+  tags: [sql_config]
+
+- name: 🧠 Construire les chemins PowerShell du registre SQL Server
+  set_fact:
+    sql_tcp_path: "HKLM:\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\{{ sql_instance_version }}\\MSSQLServer\\SuperSocketNetLib\\Tcp"
+    sql_ipall_path: "HKLM:\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\{{ sql_instance_version }}\\MSSQLServer\\SuperSocketNetLib\\Tcp\\IPAll"
+    sql_auth_path: "HKLM:\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\{{ sql_instance_version }}\\MSSQLServer"
+  tags: [sql_config]
+
+- name: 🚪 Ouvrir le port TCP dans le pare-feu Windows
+  win_firewall_rule:
+    name: "SQL Server TCP 1433"
+    localport: 1433
+    protocol: tcp
+    direction: in
+    action: allow
+    enabled: yes
+  tags: [sql_config]
+
+- name: 🔌 Activer le protocole TCP/IP via le registre
+  win_regedit:
+    path: "{{ sql_tcp_path }}"
+    name: 'Enabled'
+    data: 1
+    type: dword
+  tags: [sql_config]
+
+- name: 📍 Définir le port TCP/IP statique
+  win_regedit:
+    path: "{{ sql_ipall_path }}"
+    name: 'TcpPort'
+    data: '1433'
+    type: string
+  tags: [sql_config]
+
+- name: 🔐 Activer le mode mixte (SQL + Windows Auth)
+  win_regedit:
+    path: "{{ sql_auth_path }}"
+    name: 'LoginMode'
+    data: 2
+    type: dword
+  tags: [sql_config]
+
+- name: 🔄 Redémarrer le service SQL Server
+  win_service:
+    name: "{{ sql_instance_name }}"
+    state: restarted
+  tags: [sql_config]
+
+- name: 📡 Vérifier que SQL Server écoute bien sur 1433
+  win_shell: |
+    netstat -an | findstr ":1433"
+  register: sql_port_check
+  changed_when: false
+  tags: [sql_config]
+
+- name: 🧾 Afficher le résultat de l'écoute sur le port 1433
+  debug:
+    msg: "SQL Server écoute sur 1433 : {{ sql_port_check.stdout }}"
+  tags: [sql_config]
+

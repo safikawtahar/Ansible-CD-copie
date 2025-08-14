@@ -1,0 +1,59 @@
+---
+
+- name: 🔍 Tester la connectivité SQL sur port TCP
+  win_shell: |
+    Test-NetConnection -ComputerName {{ ansible_hostname }} -Port 1433
+  register: sql_tcp_test
+  changed_when: false
+  tags: update_connection
+
+- name: 🌐 Fallback vers instance nommée si TCP échoue
+  set_fact:
+    dynamic_data_source: "{{ ansible_hostname }}\\{{ sql_instance_name }}"
+  when: "'TcpTestSucceeded : False' in sql_tcp_test.stdout"
+  tags: update_connection
+
+- name: ✅ Utiliser le FQDN direct si TCP réussi
+  set_fact:
+    dynamic_data_source: "{{ ansible_hostname }}"
+  when: "'TcpTestSucceeded : True' in sql_tcp_test.stdout"
+  tags: update_connection
+
+- name: 🧠 Construire la connectionString encodée
+  set_fact:
+    full_connection_string_encoded: >-
+      metadata=res://*/{{ app.model_prefix }}.csdl|res://*/{{ app.model_prefix }}.ssdl|res://*/{{ app.model_prefix }}.msl;
+      provider=System.Data.SqlClient;
+      provider connection string=&quot;data source={{ dynamic_data_source }};
+      initial catalog={{ app.sql_db }};
+      {% if app.auth_mode == 'sql' %}
+      user id={{ app.sql_user }};
+      password={{ app.sql_pass }};
+      {% else %}
+      integrated security=True;
+      {% endif %}
+      multipleactiveresultsets=True;
+      App=EntityFramework&quot;
+  tags: update_connection
+
+- name: 🧹 Supprimer ancienne ligne connectionString pour {{ app.name }}
+  win_lineinfile:
+    path: "{{ app.config_path }}"
+    regexp: '^\s*<add name="{{ app.conn_name }}".*?/>'
+    state: absent
+    backup: true
+    encoding: utf-8
+  tags: update_connection
+
+- name: 🪄 Injecter nouvelle ligne connectionString pour {{ app.name }}
+  win_lineinfile:
+    path: "{{ app.config_path }}"
+    insertafter: '<connectionStrings>'
+    line: '    <add name="{{ app.conn_name }}" connectionString="{{ full_connection_string_encoded }}" providerName="System.Data.EntityClient" />'
+    backup: true
+    encoding: utf-8
+  tags: update_connection
+
+
+
+

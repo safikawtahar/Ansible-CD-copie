@@ -1,0 +1,41 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for roles/sauvegarde_web
+
+- name: 🗂️ Lister les sous-dossiers web à sauvegarder
+  set_fact:
+    web_folders:
+      - ServiceWebApi1
+      - SterosLabPortail
+      - WebApiSterosLab
+      - WebSterosLab
+      - webSterosLabConnector
+  tags: backup_web
+
+- name: 📆 Générer le chemin de backup daté
+  set_fact:
+    web_backup_dir: "C:\\Backup\\WEB\\{{ ansible_date_time.date }}"
+  tags: backup_web
+
+- name: 📁 Créer le dossier de backup
+  win_file:
+    path: "{{ web_backup_dir }}"
+    state: directory
+  tags: backup_web
+
+- name: 🕒 Générer un timestamp compatible Windows
+  set_fact:
+    safe_timestamp: "{{ ansible_date_time.iso8601 | regex_replace(':', '') }}"
+  tags: backup_web
+
+- name: 📦 Zipper chaque dossier web
+  win_shell: |
+    $src = "C:\\DeploymentAssets\\SterosLabPackages\\web\\{{ item }}"
+    $dest = "{{ web_backup_dir }}\\{{ item }}_{{ safe_timestamp }}.zip"
+    Compress-Archive -Path $src -DestinationPath $dest -Force
+  args:
+    executable: powershell
+  loop: "{{ web_folders }}"
+  register: zip_results
+  tags: backup_web
+

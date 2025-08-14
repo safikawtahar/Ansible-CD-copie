@@ -1,0 +1,11 @@
+#SPDX-License-Identifier: MIT-0
+---
+# vars file for roles/create_sql_user_login
+
+sql_users:
+  - { login: "LabPortailUser", password: "12345678!", database: "DBSterosLab" }
+  - { login: "LabApiUser", password: "12345678!", database: "DBSterosLab" }
+  - { login: "LabWebUser", password: "12345678!", database: "DBSterosLab" }
+  - { login: "LabDataUser", password: "12345678!", database: "DBSterosLabData" }
+  - { login: "LabConnectorUser", password: "123456789!", database: "DbSterosLabConnector" }
+

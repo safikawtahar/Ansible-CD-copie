@@ -1,0 +1,111 @@
+---
+- name: Préparer le partage Samba pour SQL Server
+  hosts: vps
+  become: true
+  roles:
+    - samba_share_zip
+
+- name: Exécution complète de la chaîne de déploiement avec gestion des erreurs
+  hosts: windows
+  gather_facts: yes
+  collections:
+    - ansible.windows
+  vars_files:
+    - group_vars/all/secret_vars.yml
+    - roles/create_sql_user_login/vars/main.yml
+  vars:
+    sql_server_databases: "{{ sql_users }}"
+    apps: "{{ apps_connection }}"
+
+  tasks:
+    - name: Étapes de pré-déploiement
+      block:
+        - name: Installer IIS 
+          include_role:
+            name: install_iis
+          tags: [iis]
+
+        - name: Activer les fonctionnalités IIS
+          include_role:
+            name: enable_iis_features
+          tags: [iis_features]
+
+        - name: Installer SQL Server
+          include_role:
+            name: sql_server_setup
+          tags: [sql_install]
+
+        - name: Configurer SQL Server
+          include_role:
+            name: configure_sqlserver
+          tags: [sql_config]
+
+        - name: Arrêter IIS
+          include_role:
+            name: stop_iis
+          tags: [stop_iis]
+
+        - name: Transférer SterosLab
+          include_role:
+            name: transfer_steroslab
+          tags: [transfer]
+
+
+        - name: Restaurer les bases SQL
+          import_role:
+            name: restore_sql_databases
+          tags: [restore_sql]
+
+        - name: Créer les sites IIS
+          include_role:
+            name: create_iis_sites
+          tags: [iis_site]
+
+        - name: Attribuer les utilisateurs SQL
+          include_role:
+            name: create_sql_user_login
+          tags: [user_create]
+
+        - name: Mettre à jour les connexions web
+          include_role:
+            name: update_connection
+          tags: [update_connection]
+
+        - name: Mettre à jour les connexions services
+          include_role:
+            name: update_connection_service
+          tags: [update_connection_service, install_services]
+
+        - name: Sauvegarder SQL Server
+          import_role:
+            name: backup_sql_server
+          tags: [backup_sql]
+
+        - name: Sauvegarder les fichiers web
+          import_role:
+            name: sauvegarde_web
+          tags: [backup_web]
+
+        - name: Appliquer les patchs SQL
+          include_role:
+            name: ptch_sql
+
+        - name: Redémarrer IIS
+          include_role:
+            name: restart_iis
+          tags: [start_iis]
+
+      rescue:
+        - name: ⚠️ Échec détecté, lancement du rollback
+          include_role:
+            name: rollback_10
+
+        - name: Enregistrer que le rollback a été déclenché
+          set_fact:
+            rollback_triggered: true
+
+    - name: Forcer l'échec du playbook si rollback exécuté
+      fail:
+        msg: "Le déploiement a échoué, rollback exécuté."
+      when: rollback_triggered is defined and rollback_triggered
+

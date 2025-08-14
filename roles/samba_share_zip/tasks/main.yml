@@ -1,0 +1,73 @@
+---
+# tasks file for roles/samba_share_zip
+
+- name: Installer Samba
+  apt:
+    name: samba
+    state: present
+  become: true
+
+- name: Créer le dossier partagé
+  file:
+    path: /srv/smbshare
+    state: directory
+    mode: '0777'
+  become: true
+
+- name: Copier l’archive SQL Server
+  copy:
+    src: /home/ubuntu/files/setup_sql2022.zip
+    dest: /srv/smbshare/setup_sql2022.zip
+    remote_src: true
+  become: true
+
+- name: Créer le dossier SterosLabPackages
+  file:
+    path: /srv/smbshare/SterosLabPackages
+    state: directory
+    mode: '0777'
+  become: true
+
+- name: Copier le bundle SterosLab
+  copy:
+    src: /home/ubuntu/SterosLabPackages/
+    dest: /srv/smbshare/SterosLabPackages/
+    remote_src: true
+  become: true
+
+- name: Ajouter le bloc de partage à smb.conf
+  blockinfile:
+    path: /etc/samba/smb.conf
+    block: |
+      [sqldist]
+      path = /srv/smbshare
+      read only = no
+      browsable = yes
+      guest ok = yes
+  become: true
+
+- name: Ajouter le bloc de partage SterosLabPackages à smb.conf
+  blockinfile:
+    path: /etc/samba/smb.conf
+    marker: "# {steroslab_share}"
+    block: |
+      [steroslab]
+      path = /srv/smbshare/SterosLabPackages
+      read only = no
+      browsable = yes
+      guest ok = yes
+  become: true
+
+- name: Redémarrer le service Samba
+  systemd:
+    name: smbd
+    state: restarted
+  become: true
+
+- name: Autoriser le port SMB via UFW
+  ufw:
+    rule: allow
+    port: 445
+    proto: tcp
+  become: true
+

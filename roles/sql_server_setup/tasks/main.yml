@@ -1,0 +1,95 @@
+#SPDX-License-Identifier: MIT-0
+---
+- name: Vérifier si SQL Server est déjà installé
+  win_stat:
+    path: 'C:\Program Files\Microsoft SQL Server'
+  register: sql_installed
+  tags: sql_install
+
+- name: Créer le dossier C:\Installers si absent
+  win_file:
+    path: C:\Installers
+    state: directory
+  tags: sql_install
+
+- name: Télécharger l’installateur WinRAR
+  win_get_url:
+    url: "https://www.rarlab.com/rar/winrar-x64-623.exe"
+    dest: "C:\\Installers\\winrar.exe"
+  tags: sql_install
+
+- name: Installer WinRAR en mode silencieux
+  win_command: "winrar.exe /S"
+  args:
+    chdir: "C:\\Installers"
+  tags: sql_install
+
+- name: Vérifier que UnRAR.exe est bien installé
+  win_stat:
+    path: "C:\\Program Files\\WinRAR\\UnRAR.exe"
+  register: unrar_check
+  failed_when: not unrar_check.stat.exists
+  tags: sql_install
+
+- name: Télécharger l'archive RAR SQL Server depuis Google Drive
+  win_get_url:
+    url: "https://drive.google.com/uc?export=download&id=1-aETIJjsv9iCD-hjT36bG3nPvvbe6svu"
+    dest: "C:\\SQLServer2022.rar"
+  when: not sql_installed.stat.exists
+  tags: sql_install
+
+- name: Créer le dossier cible pour extraction SQL Server
+  win_file:
+    path: "C:\\SQL2022"
+    state: directory
+  when: not sql_installed.stat.exists
+  tags: sql_install
+
+- name: Extraire le contenu RAR avec WinRAR
+  win_command: '"C:\\Program Files\\WinRAR\\UnRAR.exe" x SQLServer2022.rar C:\\SQL2022\\'
+  args:
+    chdir: "C:\\"
+  when: not sql_installed.stat.exists
+  tags: sql_install
+
+- name: Vérifier que le setup.exe existe après extraction
+  win_stat:
+    path: "C:\\SQL2022\\setup.exe"
+  register: setup_exe
+  failed_when: not setup_exe.stat.exists
+  when: not sql_installed.stat.exists
+  tags: sql_install
+
+- name: Lancer l'installation silencieuse de SQL Server Express
+  win_command: >
+    setup.exe /Q /IACCEPTSQLSERVERLICENSETERMS
+    /ACTION=Install
+    /FEATURES=SQL,Tools
+    /INSTANCENAME=SQLEXPRESS
+    /SQLSYSADMINACCOUNTS="BUILTIN\Administrators"
+    /UpdateEnabled=False
+  args:
+    chdir: "C:\\SQL2022"
+  when: not sql_installed.stat.exists and setup_exe.stat.exists
+  tags: sql_install
+
+- name: Vérifier que le service SQL Server est démarré
+  win_service:
+    name: "MSSQL$SQLEXPRESS"
+  register: sql_service
+  failed_when: sql_service.state != "running"
+  tags: sql_install
+
+- name: Télécharger SSMS depuis Google Drive
+  win_get_url:
+    url: "https://drive.google.com/uc?export=download&id=1ckCjEJ-_SkZDuucoDYz_Itfe6e-0mTjP"
+    dest: "C:\\Installers\\SSMS-Setup-FRA.exe"
+  tags: sql_install
+
+- name: Installer SSMS en mode silencieux
+  win_command: "SSMS-Setup-FRA.exe /quiet"
+  args:
+    chdir: "C:\\Installers"
+  tags: sql_install
+
+
