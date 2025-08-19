@@ -9,9 +9,4 @@
   register: iis_install_result
   tags: iis_features
 
-- name: Afficher les features installées ou déjà présentes
-  debug:
-    msg: "✔ Feature '{{ item.item }}' : {{ item.state }}"
-  loop: "{{ iis_install_result.results }}"
-  when: item.changed or item.skipped is defined
 

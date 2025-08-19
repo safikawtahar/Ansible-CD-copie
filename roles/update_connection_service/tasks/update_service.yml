@@ -1,22 +1,4 @@
 ---
-- name: 🔍 Tester la connectivité SQL sur port TCP
-  win_shell: |
-    Test-NetConnection -ComputerName {{ ansible_hostname }} -Port 1433
-  register: sql_tcp_test
-  changed_when: false
-  tags: update_connection_service
-
-- name: 🌐 Fallback vers instance nommée si TCP échoue
-  set_fact:
-    dynamic_data_source: "{{ ansible_hostname }}\\{{ sql_instance_name }}"
-  when: "'TcpTestSucceeded : False' in sql_tcp_test.stdout"
-  tags: update_connection_service
-
-- name: ✅ Utiliser le FQDN direct si TCP réussi
-  set_fact:
-    dynamic_data_source: "{{ ansible_hostname }}"
-  when: "'TcpTestSucceeded : True' in sql_tcp_test.stdout"
-  tags: update_connection_service
 
 - name: 🧠 Construire la connectionString encodée
   set_fact:
@@ -83,51 +65,50 @@
     - service_missing
   tags: install_services
 
-- name: 🛠️ Créer manuellement le service {{ app.service_name }} si absent après installation
-  win_service:
-    name: "{{ app.service_name }}"
-    path: "{{ app.exe_path }}"
-    display_name: "{{ app.service_name }}"
-    start_mode: auto
-    state: started
-  when:
-    - app.config_type == "service"
-    - app.service_name is defined
-    - app.exe_path is defined
-    - service_missing
-  tags: install_services
-
-- name: 🔍 Vérifier si le service {{ app.service_name }} existe (silencieux)
+- name: 🔍 Vérifier si le service {{ app.service_name }} est actif
   win_shell: |
     $svc = Get-Service -Name "{{ app.service_name }}" -ErrorAction SilentlyContinue
-    if ($svc) { exit 0 } else { exit 1 }
-  register: post_install_check
+    if ($svc.Status -eq 'Running') { Write-Output "ACTIVE" } else { Write-Output "INACTIVE" }
+  register: service_status_check
   changed_when: false
   failed_when: false
   when:
     - app.config_type == "service"
     - app.service_name is defined
-    - install_result is changed
   tags: install_services
 
-- name: ▶️ Démarrer le service {{ app.service_name }}
+- name: ▶️ Démarrer le service {{ app.service_name }} uniquement s’il est inactif
   win_service:
     name: "{{ app.service_name }}"
     state: started
   when:
     - app.config_type == "service"
     - app.service_name is defined
+    - service_status_check.stdout == "INACTIVE"
   tags: install_services
 
-- name: ❗ Échec si le service n’est toujours pas installé
-  fail:
-    msg: "Le service {{ app.service_name }} n’a pas été installé correctement."
+- name: 🔍 Lire le compte actuel du service {{ app.service_name }}
+  win_shell: |
+    (Get-WmiObject -Class Win32_Service -Filter "Name='{{ app.service_name }}'").StartName
+  register: current_service_account
+  changed_when: false
+  failed_when: false
   when:
     - app.config_type == "service"
-    - post_install_check is defined
-    - post_install_check.rc is defined
-    - post_install_check.rc != 0
+    - app.service_name is defined
   tags: install_services
 
+- name: 🔐 Attribuer le compte Windows {{ ansible_user }} au service {{ app.service_name }}
+  win_service:
+    name: "{{ app.service_name }}"
+    start_mode: auto
+    state: started
+    username: "{{ ansible_user }}"
+    password: "{{ ansible_password }}"
+  when:
+    - app.config_type == "service"
+    - app.service_name is defined
+    - current_service_account.stdout != 'LocalSystem'
+  tags: install_services
 
 

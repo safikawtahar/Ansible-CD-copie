@@ -1,3 +1,11 @@
 #SPDX-License-Identifier: MIT-0
 ---
-# vars file for roles/transfer_new_version
+# Chemin local sur le VPS Linux où se trouve la nouvelle version
+local_bundle_path: "/home/ubuntu/new_version"
+
+# Chemin distant sur le client Windows où la version sera temporairement stockée
+remote_base_path: "C:\\deploy"
+
+# Identifiant de la version à déployer (doit correspondre au nom du dossier final)
+num_version: "2025.2.4"
+

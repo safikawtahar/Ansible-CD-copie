@@ -1,3 +1,21 @@
 #SPDX-License-Identifier: MIT-0
 ---
 # tasks file for roles/patch_sql
+- name: 🛠️ Appliquer tous les patchs SQL via Invoke-Sqlcmd avec TrustServerCertificate
+  ansible.windows.win_shell: |
+    $connectionString = "Server={{ sql_server_instance }};Database={{ target_db }};Trusted_Connection=True;TrustServerCertificate=True"
+    $patchFiles = Get-ChildItem -Path "{{ patch_path }}" -Filter *.sql | Sort-Object Name
+    foreach ($file in $patchFiles) {
+      try {
+        Write-Host "⏳ Application du patch: $($file.Name)"
+        Invoke-Sqlcmd -ConnectionString $connectionString -InputFile $file.FullName -ErrorAction Stop
+      } catch {
+        Write-Error "❌ Échec du patch $($file.Name) : $_"
+        exit 1
+      }
+    }
+  args:
+    executable: powershell
+  tags: patch
+
+

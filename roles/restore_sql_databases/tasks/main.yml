@@ -1,3 +1,93 @@
-#SPDX-License-Identifier: MIT-0
 ---
-# tasks file for roles/restore_sql_databases
+# tasks file for restore_sql_databases
+
+- name: Créer les dossiers C:\SQLData et C:\SQLLogs si absents
+  win_file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - "C:\\SQLData"
+    - "C:\\SQLLogs"
+  tags: restore_sql
+
+- name: Accorder les droits NTFS au service SQL Server sur les répertoires
+  win_acl:
+    path: "{{ item }}"
+    user: "NT SERVICE\\MSSQL$SQLEXPRESS"
+    rights: FullControl
+    type: allow
+    state: present
+  loop:
+    - "C:\\SQLData"
+    - "C:\\SQLLogs"
+  tags: restore_sql
+
+- name: Rechercher tous les fichiers .bak dans le dossier DB
+  win_find:
+    paths: "C:\\DeploymentAssets\\SterosLabPackages\\DB"
+    patterns: "*.bak"
+    recurse: true
+  register: bak_files
+  tags: restore_sql
+
+- name: Construire la liste indexée avec noms logiques personnalisés
+  set_fact:
+    indexed_bases: "{{ indexed_bases | default([]) + [[
+      item.path,
+      (item.filename
+        | regex_replace('^DBSterosLabConnector.*\\.bak$', 'DBSterosLabConnector')
+        | regex_replace('^DBSterosLabData.*\\.bak$', 'DBSterosLabData')
+        | regex_replace('^DBSterosLab.*\\.bak$', 'DBSterosLab')),
+      index
+    ]] }}"
+  loop: "{{ bak_files.files }}"
+  loop_control:
+    index_var: index
+  tags: restore_sql
+
+- name: Extraire les dossiers parents des .bak
+  set_fact:
+    bak_parent_dirs: "{{ bak_parent_dirs | default([]) + [ item.path | dirname | trim ] }}"
+  loop: "{{ bak_files.files }}"
+  when: item.path is defined
+  tags: restore_sql
+
+- name: Appliquer les droits NTFS aux dossiers parents des .bak
+  win_acl:
+    path: "{{ item }}"
+    user: "NT SERVICE\\MSSQL$SQLEXPRESS"
+    rights: ReadAndExecute
+    type: allow
+    state: present
+  loop: "{{ bak_parent_dirs | select('match', '^.+$') | unique }}"
+  tags: restore_sql
+
+- name: 💾 Restaurer chaque base SQL vers les bons emplacements
+  win_shell: |
+    try {
+      $result = Invoke-Sqlcmd -Query "RESTORE FILELISTONLY FROM DISK = N'{{ item.0 }}'" -TrustServerCertificate
+      $dataRow = $result | Where-Object { $_.Type -eq 'D' }
+      $logRow  = $result | Where-Object { $_.Type -eq 'L' }
+
+      $dataLogical = $dataRow.LogicalName
+      $logLogical  = $logRow.LogicalName
+
+      $mdfPath = "C:\\SQLData\\{{ item.1 }}.mdf"
+      $ldfPath = "C:\\SQLLogs\\{{ item.1 }}.ldf"
+
+      $restoreQuery = "RESTORE DATABASE [{{ item.1 }}] FROM DISK = N'{{ item.0 }}' WITH MOVE '$dataLogical' TO '$mdfPath', MOVE '$logLogical' TO '$ldfPath', REPLACE"
+
+      Invoke-Sqlcmd -Query $restoreQuery -TrustServerCertificate
+      Write-Output "SUCCESS"
+    } catch {
+      Write-Output "FAILURE: $($_.Exception.Message)"
+    }
+  args:
+    executable: powershell
+  loop: "{{ indexed_bases }}"
+  register: restore_results
+  ignore_errors: true
+  tags: restore_sql
+
+
+

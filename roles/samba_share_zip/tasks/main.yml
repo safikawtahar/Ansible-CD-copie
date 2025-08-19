@@ -21,6 +21,13 @@
     remote_src: true
   become: true
 
+- name: Copier l’archive SSMS
+  copy:
+    src: /home/ubuntu/files/ssms.rar
+    dest: /srv/smbshare/ssms.rar
+    remote_src: true
+  become: true
+
 - name: Créer le dossier SterosLabPackages
   file:
     path: /srv/smbshare/SterosLabPackages

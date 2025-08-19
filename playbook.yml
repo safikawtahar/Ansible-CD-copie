@@ -33,7 +33,7 @@
         - name: Installer SQL Server
           include_role:
             name: sql_server_setup
-          tags: [sql_install]
+          tags: [sql_install,ssms_install,winrar]
 
         - name: Configurer SQL Server
           include_role:
@@ -86,9 +86,20 @@
             name: sauvegarde_web
           tags: [backup_web]
 
+        - name: transfer et deployer nouvelle version
+          import_role:
+            name: transfer_new_version
+          tags: [transfer_new_version]
+
+        - name: Mettre à jour les connexions web
+          include_role:
+            name: update_connection
+          tags: [update_connection]
+
         - name: Appliquer les patchs SQL
           include_role:
-            name: ptch_sql
+            name: patch_sql
+          tags: [patch]
 
         - name: Redémarrer IIS
           include_role:
@@ -98,7 +109,8 @@
       rescue:
         - name: ⚠️ Échec détecté, lancement du rollback
           include_role:
-            name: rollback_10
+            name: rollback
+          tags: [rollback]
 
         - name: Enregistrer que le rollback a été déclenché
           set_fact:

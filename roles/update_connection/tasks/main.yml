@@ -1,9 +1,14 @@
 #SPDX-License-Identifier: MIT-0
 ---
 # tasks file for roles/update_connection
+
 - name: 🧠 Initialiser la variable apps à partir de apps_connection
   set_fact:
     apps: "{{ apps_connection }}"
+
+- name: 🔍 Exécuter les vérifications globales
+  include_tasks: pre_checks.yml
+  tags: update_connection
 
 - name: Appliquer les tâches pour les connexions uniquement
   include_tasks: update_app.yml
@@ -13,4 +18,10 @@
   tags:
     - update_connection
 
+- name: 🔄 Mettre à jour les chemins spécifiques pour WebApiSterosLab
+  include_tasks: update_webapi_paths.yml
+  when: apps | selectattr('name', 'equalto', 'WebApiSterosLab') | list | length > 0
+  vars:
+    app: "{{ apps | selectattr('name', 'equalto', 'WebApiSterosLab') | first }}"
+  tags: update_connection
 

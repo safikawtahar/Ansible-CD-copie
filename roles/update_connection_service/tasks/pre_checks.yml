@@ -1,0 +1,20 @@
+---
+- name: 🔍 Tester la connectivité SQL sur port TCP
+  win_shell: |
+    Test-NetConnection -ComputerName {{ ansible_hostname }} -Port 1433
+  register: sql_tcp_test
+  changed_when: false
+  tags: update_connection_service
+
+- name: 🌐 Fallback vers instance nommée si TCP échoue
+  set_fact:
+    dynamic_data_source: "{{ ansible_hostname }}\\{{ sql_instance_name }}"
+  when: "'TcpTestSucceeded : False' in sql_tcp_test.stdout"
+  tags: update_connection_service
+
+- name: ✅ Utiliser le FQDN direct si TCP réussi
+  set_fact:
+    dynamic_data_source: "{{ ansible_hostname }}"
+  when: "'TcpTestSucceeded : True' in sql_tcp_test.stdout"
+  tags: update_connection_service
+

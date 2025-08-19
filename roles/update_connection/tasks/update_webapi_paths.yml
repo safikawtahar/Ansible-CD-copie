@@ -1,0 +1,16 @@
+# roles/update_connection/tasks/update_webapi_paths.yml
+- name: 🔄 Mettre à jour les chemins dans web.config
+  win_lineinfile:
+    path: "{{ app.config_path }}"
+    regexp: '{{ item.old }}'
+    line: '{{ item.new }}'
+    backup: true
+    encoding: utf-8
+  loop:
+    - { old: '<add key="ReportPath".*?/>', new: '<add key="ReportPath" value="C:\\DeploymentAssets\\SterosLabPackages\\web\\WebSterosLab\\Reports" />' }
+    - { old: '<add key="PathDiffusion".*?/>', new: '<add key="PathDiffusion" value="C:\\DeploymentAssets\\SterosLabPackages\\web\\WebSterosLab\\ReportsDiffusion" />' }
+    - { old: '<add key="ImageDiffusion".*?/>', new: '<add key="ImageDiffusion" value="C:\\DeploymentAssets\\SterosLabPackages\\web\\WebSterosLab\\Images\\duplicata.png" />' }
+    - { old: '<add key="TemplateImage".*?/>', new: '<add key="TemplateImage" value="C:\\DeploymentAssets\\SterosLabPackages\\web\\WebSterosLab\\Images\\template2.png" />' }
+    - { old: '<add key="CustomConStr".*?/>', new: '<add key="CustomConStr" value="Data Source={{ dynamic_data_source }};initial catalog={{ app.sql_db }};integrated security=True;multipleactiveresultsets=True;" />' }
+  tags: update_connection
+

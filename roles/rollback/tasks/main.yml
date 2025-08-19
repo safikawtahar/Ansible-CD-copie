@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT-0
+---
+# tasks file for rollback
+- block:
+    - name: 📅 Récupérer le dernier dossier de backup
+      win_shell: |
+        Get-ChildItem -Path "C:\Backup\WEB" -Directory |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1 |
+        Select-Object -ExpandProperty FullName
+      register: latest_backup_path
+      tags: rollback
+
+    - name: 🧹 Supprimer le contenu du dossier de déploiement
+      win_file:
+        path: 'C:\DeploymentAssets\SterosLabPackages\web'
+        state: absent
+      tags: rollback
+
+    - name: 📁 Recréer le dossier de déploiement
+      win_file:
+        path: 'C:\DeploymentAssets\SterosLabPackages\web'
+        state: directory
+      tags: rollback
+
+    - name: 📦 Restaurer les fichiers depuis le backup (sans dossier intermédiaire)
+      win_shell: |
+        $source = "{{ latest_backup_path.stdout | trim }}"
+        $destination = "C:\DeploymentAssets\SterosLabPackages\web"
+        Copy-Item -Path "$source\*" -Destination $destination -Recurse -Force
+      tags: rollback
+
+    - name: 📂 Décompresser chaque fichier RAR dans son propre dossier
+      win_shell: |
+        $rarFiles = Get-ChildItem -Path "C:\DeploymentAssets\SterosLabPackages\web" -Filter *.rar -Recurse
+        foreach ($rar in $rarFiles) {
+          $baseName = [System.IO.Path]::GetFileNameWithoutExtension($rar.Name)
+          $target = Join-Path $rar.DirectoryName $baseName
+          if (-not (Test-Path $target)) {
+            New-Item -ItemType Directory -Path $target | Out-Null
+          }
+          & "C:\Program Files\WinRAR\UnRAR.exe" x -y $rar.FullName $target
+        }
+      tags: rollback
+  tags: rollback
+

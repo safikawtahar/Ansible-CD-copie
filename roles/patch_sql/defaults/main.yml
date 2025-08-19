@@ -1,3 +1,7 @@
 #SPDX-License-Identifier: MIT-0
 ---
 # defaults file for roles/patch_sql
+sql_server_instance: "localhost"
+target_db: "DBSterosLab"
+patch_path: "C:\\DeploymentAssets\\SterosLabPackages\\web\\Patch"
+

@@ -1,95 +1,173 @@
 #SPDX-License-Identifier: MIT-0
 ---
-- name: Vérifier si SQL Server est déjà installé
-  win_stat:
-    path: 'C:\Program Files\Microsoft SQL Server'
-  register: sql_installed
-  tags: sql_install
-
 - name: Créer le dossier C:\Installers si absent
   win_file:
     path: C:\Installers
     state: directory
-  tags: sql_install
+  tags: winrar
 
 - name: Télécharger l’installateur WinRAR
   win_get_url:
     url: "https://www.rarlab.com/rar/winrar-x64-623.exe"
     dest: "C:\\Installers\\winrar.exe"
-  tags: sql_install
+  tags: winrar
 
 - name: Installer WinRAR en mode silencieux
   win_command: "winrar.exe /S"
   args:
     chdir: "C:\\Installers"
+  tags: winrar
+
+- name: Vérifier si SQL Server 2022 Express est installé
+  win_shell: |
+    $key = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL'
+    if (Test-Path $key) {
+      $instance = (Get-ItemProperty $key).SQLEXPRESS
+      if ($instance -eq 'MSSQL16.SQLEXPRESS') {
+        Write-Output "✅ SQL Server 2022 Express détecté"
+        exit 0
+      }
+    }
+    Write-Output "❌ SQL Server non détecté"
+    exit 1
+  register: sql_installed
+  changed_when: false
+  failed_when: false  # ← important pour ne pas stopper le play
   tags: sql_install
+
+- name: Définir sql_already_installed
+  set_fact:
+    sql_already_installed: "{{ sql_installed.rc == 0 }}"
+
+- name: Étapes d’installation si SQL Server n’est pas déjà installé
+  block:
+
+    - name: Vérifier si le ZIP SQL Server est déjà présent localement
+      win_stat:
+        path: "C:\\setup_sql2022.zip"
+        get_checksum: no
+      register: zip_local
+      tags: sql_install
+
+    - name: Vérifier l’accès au fichier SMB
+      win_shell: |
+        if (!(Test-Path '\\10.252.1.1\sqldist\setup_sql2022.zip')) { exit 1 }
+      tags: sql_install
+
+    - name: Copier le ZIP via UNC (si absent localement)
+      win_shell: |
+        Copy-Item '\\10.252.1.1\sqldist\setup_sql2022.zip' -Destination 'C:\setup_sql2022.zip'
+      when: not zip_local.stat.exists
+      tags: sql_install
+
+    - name: Vérifier que l’archive a bien été téléchargée
+      win_stat:
+        path: "C:\\setup_sql2022.zip"
+        get_checksum: no
+      register: zip_check
+      failed_when: not zip_check.stat.exists
+      tags: sql_install
+
+    - name: Extraire les fichiers SQL Server depuis le ZIP
+      win_unzip:
+        src: "C:\\setup_sql2022.zip"
+        dest: "C:\\"
+      when: zip_check.stat.exists
+      tags: sql_install
+
+    - name: Vérifier que le setup.exe existe bien après extraction
+      win_stat:
+        path: "C:\\setup_sql2022\\setup.exe"
+      register: setup_exe
+      failed_when: not setup_exe.stat.exists
+      tags: sql_install
+
+    - name: Installer SQL Server Express
+      win_command: >
+        setup.exe /Q /ACTION=Install
+        /IACCEPTSQLSERVERLICENSETERMS
+        /FEATURES=SQLENGINE
+        /INSTANCENAME=SQLEXPRESS
+        /SQLSYSADMINACCOUNTS="BUILTIN\Administrators"
+        /TCPENABLED=1
+        /NPENABLED=0
+        /SQLSVCACCOUNT="NT AUTHORITY\NETWORK SERVICE"
+        /SQLSVCSTARTUPTYPE=Automatic
+        /INSTALLSQLDATADIR="C:\SQLData"
+        /ENU=True
+        /UpdateEnabled=False
+      args:
+        chdir: "C:\\setup_sql2022"
+      when: setup_exe.stat.exists
+      tags: sql_install
+
+  when: sql_installed.rc != 0
+
+- name: Vérifier si SSMS est déjà installé
+  win_stat:
+    path: "C:\\Program Files (x86)\\Microsoft SQL Server Management Studio 20\\Common7\\IDE\\Ssms.exe"
+  register: ssms_installed
+  tags: ssms_install
+
+- name: Vérifier l’accès au fichier SMB ssms.rar
+  win_shell: |
+    if (!(Test-Path '\\10.252.1.1\sqldist\ssms.rar')) { exit 1 }
+  when: not ssms_installed.stat.exists
+  tags: ssms_install
+
+- name: Vérifier si ssms.rar est déjà présent localement
+  win_stat:
+    path: "C:\\Installers\\ssms.rar"
+    get_checksum: no
+  register: ssms_rar_local
+  tags: ssms_install
+
+- name: Copier ssms.rar depuis le partage SMB
+  win_shell: |
+    Copy-Item '\\10.252.1.1\sqldist\ssms.rar' -Destination 'C:\Installers\ssms.rar'
+  when:
+    - not ssms_installed.stat.exists
+    - not ssms_rar_local.stat.exists
+  tags: ssms_install
 
 - name: Vérifier que UnRAR.exe est bien installé
   win_stat:
     path: "C:\\Program Files\\WinRAR\\UnRAR.exe"
+    get_checksum: no
   register: unrar_check
-  failed_when: not unrar_check.stat.exists
-  tags: sql_install
+  when: not ssms_installed.stat.exists
+  tags: ssms_install
 
-- name: Télécharger l'archive RAR SQL Server depuis Google Drive
-  win_get_url:
-    url: "https://drive.google.com/uc?export=download&id=1-aETIJjsv9iCD-hjT36bG3nPvvbe6svu"
-    dest: "C:\\SQLServer2022.rar"
-  when: not sql_installed.stat.exists
-  tags: sql_install
-
-- name: Créer le dossier cible pour extraction SQL Server
-  win_file:
-    path: "C:\\SQL2022"
-    state: directory
-  when: not sql_installed.stat.exists
-  tags: sql_install
-
-- name: Extraire le contenu RAR avec WinRAR
-  win_command: '"C:\\Program Files\\WinRAR\\UnRAR.exe" x SQLServer2022.rar C:\\SQL2022\\'
+- name: Extraire ssms.rar avec WinRAR
+  win_command: '"C:\\Program Files\\WinRAR\\UnRAR.exe" x C:\\Installers\\ssms.rar C:\\Installers\\SSMS\\'
   args:
-    chdir: "C:\\"
-  when: not sql_installed.stat.exists
-  tags: sql_install
+    creates: "C:\\Installers\\SSMS\\SSMS-Setup-FRA.exe"
+  when:
+    - not ssms_installed.stat.exists
+    - ssms_rar_local.stat.exists
+    - unrar_check.stat.exists
+  tags: ssms_install
 
-- name: Vérifier que le setup.exe existe après extraction
+- name: Vérifier que SSMS-Setup-FRA.exe est présent
   win_stat:
-    path: "C:\\SQL2022\\setup.exe"
-  register: setup_exe
-  failed_when: not setup_exe.stat.exists
-  when: not sql_installed.stat.exists
-  tags: sql_install
-
-- name: Lancer l'installation silencieuse de SQL Server Express
-  win_command: >
-    setup.exe /Q /IACCEPTSQLSERVERLICENSETERMS
-    /ACTION=Install
-    /FEATURES=SQL,Tools
-    /INSTANCENAME=SQLEXPRESS
-    /SQLSYSADMINACCOUNTS="BUILTIN\Administrators"
-    /UpdateEnabled=False
-  args:
-    chdir: "C:\\SQL2022"
-  when: not sql_installed.stat.exists and setup_exe.stat.exists
-  tags: sql_install
-
-- name: Vérifier que le service SQL Server est démarré
-  win_service:
-    name: "MSSQL$SQLEXPRESS"
-  register: sql_service
-  failed_when: sql_service.state != "running"
-  tags: sql_install
-
-- name: Télécharger SSMS depuis Google Drive
-  win_get_url:
-    url: "https://drive.google.com/uc?export=download&id=1ckCjEJ-_SkZDuucoDYz_Itfe6e-0mTjP"
-    dest: "C:\\Installers\\SSMS-Setup-FRA.exe"
-  tags: sql_install
+    path: "C:\\Installers\\SSMS\\ssms\\SSMS-Setup-FRA.exe"
+  register: ssms_setup
+  failed_when: not ssms_setup.stat.exists
+  when: not ssms_installed.stat.exists
+  tags: ssms_install
 
 - name: Installer SSMS en mode silencieux
   win_command: "SSMS-Setup-FRA.exe /quiet"
   args:
-    chdir: "C:\\Installers"
-  tags: sql_install
+    chdir: "C:\\Installers\\SSMS\\ssms"
+  when:
+    - not ssms_installed.stat.exists
+    - ssms_setup.stat.exists
+  tags: ssms_install
 
+- name: ✅ SSMS déjà installé — installation ignorée
+  debug:
+    msg: "✅ SQL Server Management Studio est déjà installé. Aucune action nécessaire."
+  when: ssms_installed.stat.exists
+  tags: ssms_install
 
